@@ -45,6 +45,15 @@
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
+/* The system-colored launch surface is visible before the reader restores preferences. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --background: #121316;
+    --on-background: #e4e2e6;
+  }
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -93,20 +102,13 @@ button {
   z-index: 5;
 }
 
-.icon-button, .toc-button, .scale-button, .theme-button {
+.icon-button, .scale-button, .theme-button {
   min-width: 44px;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 14px;
-}
-
-.toc-button {
-  width: 48px;
-  height: 48px;
-  background: var(--secondary-container);
-  color: var(--on-secondary-container);
 }
 
 .book-button {
@@ -410,7 +412,7 @@ button {
 .toc header svg { color: var(--primary); }
 .toc-list { overflow: auto; padding: 10px; }
 
-.book-row {
+.book-row, .visit-row {
   width: 100%;
   display: flex;
   justify-content: space-between;
@@ -427,7 +429,7 @@ button {
   font-weight: 650;
 }
 
-.book-row .count { color: var(--on-surface-variant); font-size: 0.8rem; font-weight: 500; }
+.book-row .count, .visit-row .count { color: var(--on-surface-variant); font-size: 0.8rem; font-weight: 500; }
 
 .dialog-backdrop {
   position: fixed;
@@ -453,6 +455,30 @@ button {
 }
 
 .dialog .book-name { margin: 0 18px 8px; color: var(--on-surface-variant); }
+
+.history-backdrop {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.history-backdrop::backdrop { background: rgba(0, 0, 0, 0.36); }
+.history-backdrop[open] { display: flex; align-items: flex-end; justify-content: center; }
+.history-sheet {
+  max-height: 90%;
+  border-radius: 24px 24px 0 0;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+.history-list { overflow: auto; overscroll-behavior: contain; }
+#history-clear { min-height: 44px; padding: 0 8px; color: var(--primary); }
+#history-clear:disabled { opacity: 0.5; cursor: default; }
+
 .chapter-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, 56px);

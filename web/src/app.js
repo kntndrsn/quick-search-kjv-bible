@@ -1,10 +1,12 @@
 import { bookById, books, pageAt, pageIndex, pages } from './books.js';
+import { decodeChapterHistory, recordChapterVisit, visitAgeLabel } from './chapter-history.js';
 import { appendHighlighted, appendStyled, headingLabel, plainVerseText } from './format.js';
 import { highlightPatternFor, normalizeVerseQuery } from './normalize.js';
 import { loadChapter, searchNavigation, searchText } from './repository.js';
 import { mountOfflineControl } from './offline.js';
 
 const PREFS_KEY = 'kjv-web-prefs';
+const CHAPTER_HISTORY_KEY = 'kjv-web-chapter-history';
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 2;
 
@@ -15,6 +17,7 @@ function icon(path, size = 24) {
 // Material Icons (filled), the same set the Android app uses.
 const ICONS = {
   toc: icon('M3 9h14V7H3v2zm0 4h14v-2H3v2zm0 4h14v-2H3v2zm16 0h2v-2h-2v2zm0-10v2h2V7h-2zm0 6h2v-2h-2v2z', 26),
+  history: icon('M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z'),
   search: icon('M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z'),
   close: icon('M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z', 22),
   back: icon('M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z'),
@@ -49,8 +52,32 @@ let ignoreVerseClick = false;
 let readerStamp = '';
 let scrollRequest = 0;
 let suppressScrollSave = 0;
+let chapterHistory = null;
+let recordedHistoryRequest = -1;
+let recentChaptersDialog;
 
-export function loadPrefs() {
+function loadChapterHistory() {
+  try {
+    chapterHistory = decodeChapterHistory(localStorage.getItem(CHAPTER_HISTORY_KEY));
+  } catch (error) {
+    console.warn('Could not read recent chapters', error);
+    chapterHistory = null;
+  }
+  if (chapterHistory?.length === 0) recordedHistoryRequest = scrollRequest;
+}
+
+function saveChapterHistory(visits) {
+  chapterHistory = visits;
+  recordedHistoryRequest = scrollRequest;
+  try {
+    localStorage.setItem(CHAPTER_HISTORY_KEY, JSON.stringify(visits));
+  } catch (error) {
+    console.warn('Could not save recent chapters on this device', error);
+  }
+  if (recentChaptersDialog.open) renderRecentChapters();
+}
+
+function loadPrefs() {
   try {
     return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
   } catch {
@@ -58,19 +85,26 @@ export function loadPrefs() {
   }
 }
 
-export function applyThemeClass(theme) {
+const darkScheme = '(prefers-color-scheme: dark)';
+
+function applyThemeClass(theme) {
   const dark = theme === 'dark' ||
-    (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    (theme !== 'light' && window.matchMedia(darkScheme).matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const color = dark ? '#121316' : '#FAF8F5';
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = color;
-  return dark;
+  const darkChrome = document.querySelector('meta[name="theme-color"][media]');
+  darkChrome.media = theme === 'dark' ? 'all' : theme === 'light' ? 'not all' : darkScheme;
 }
 
 export function mountApp(mount) {
   root = mount;
+  const systemScheme = window.matchMedia(darkScheme);
+  const manifest = document.querySelector('link[rel="manifest"]');
+  const syncLaunchManifest = () => {
+    manifest.href = systemScheme.matches ? manifest.dataset.dark : manifest.dataset.light;
+  };
+  syncLaunchManifest();
   const prefs = loadPrefs();
+  loadChapterHistory();
   const book = bookById(prefs.bookId || 1);
   state.bookId = book.id;
   state.chapter = clampChapter(book, prefs.chapter || 1);
@@ -105,7 +139,7 @@ export function mountApp(mount) {
       </aside>
     </div>
     <footer class="bottombar">
-      <button class="toc-button" id="toc-bottom" type="button" aria-label="Table of contents">${ICONS.toc}</button>
+      ${tocButton('toc-bottom')}
       <form class="search-form" id="search-form" role="search">
         ${ICONS.search}
         <label class="search-field">
@@ -114,10 +148,28 @@ export function mountApp(mount) {
         </label>
         <button class="clear-button hidden" id="clear-search" type="button" aria-label="Clear search">${ICONS.close}</button>
       </form>
+      <button class="icon-button" id="history-button" type="button" aria-label="Recent chapters" aria-haspopup="dialog" aria-controls="recent-chapters">${ICONS.history}</button>
     </footer>
     <div class="dialog-backdrop hidden" id="picker"></div>
+    <dialog class="history-backdrop" id="recent-chapters" aria-labelledby="history-title">
+      <div class="dialog history-sheet">
+        <header>
+          <h2 id="history-title">Recent chapters</h2>
+          <button id="history-clear" type="button">Clear</button>
+          <button class="icon-button" id="history-close" type="button" aria-label="Close recent chapters" autofocus>${ICONS.close}</button>
+        </header>
+        <div class="history-list" id="history-list"></div>
+      </div>
+    </dialog>
   `;
 
+  recentChaptersDialog = document.getElementById('recent-chapters');
+  window.addEventListener('storage', (event) => {
+    if (event.key === CHAPTER_HISTORY_KEY || event.key === null) {
+      loadChapterHistory();
+      if (recentChaptersDialog.open) renderRecentChapters();
+    }
+  });
   renderTocList();
   bindChrome();
   bindReader();
@@ -130,7 +182,8 @@ export function mountApp(mount) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') saveVisibleVerse();
   });
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  systemScheme.addEventListener('change', () => {
+    syncLaunchManifest();
     if (state.theme === 'system') {
       applyThemeClass(state.theme);
       render();
@@ -164,7 +217,7 @@ function isDark() {
 }
 
 function overlayOpen() {
-  return Boolean(state.pickerBook || state.tocOpen || state.searchFocused || state.query.trim() || state.fullPage);
+  return Boolean(recentChaptersDialog.open || state.pickerBook || state.tocOpen || state.searchFocused || state.query.trim() || state.fullPage);
 }
 
 function ensureHistory() {
@@ -199,6 +252,10 @@ function onPopState() {
 }
 
 function closeTopOverlay() {
+  if (recentChaptersDialog.open) {
+    recentChaptersDialog.close();
+    return;
+  }
   if (state.pickerBook) {
     state.pickerBook = null;
     return;
@@ -241,7 +298,7 @@ function renderTopBar() {
   } else {
     const book = currentBook();
     bar.innerHTML = `
-      <button class="toc-button" id="toc-top" type="button" aria-label="Table of contents">${ICONS.toc}</button>
+      ${tocButton('toc-top')}
       <button class="book-button" id="book-title" type="button">
         <strong>${escapeHtml(book.name)}</strong>
         <span>Chapter ${state.chapter}</span>
@@ -261,6 +318,10 @@ function renderTopBar() {
   }
   bindScaleControls();
   document.getElementById('search-back')?.addEventListener('click', dismissFromUi);
+}
+
+function tocButton(id) {
+  return `<button class="icon-button" id="${id}" type="button" aria-label="Table of contents" aria-controls="toc" aria-expanded="${state.tocOpen}">${ICONS.toc}</button>`;
 }
 
 function scaleControls() {
@@ -299,6 +360,9 @@ async function renderReader() {
   document.getElementById('pager').style.transform = 'translateX(-33.3333%)';
   const ready = await fillPage(pageSlot('current'), pageAt(index), true);
   if (!ready || readerStamp !== stamp) return;
+  if (recordedHistoryRequest !== scrollRequest) {
+    saveChapterHistory(recordChapterVisit(chapterHistory, state.bookId, state.chapter));
+  }
   fillPage(pageSlot('prev'), index > 0 ? pageAt(index - 1) : null, false);
   fillPage(pageSlot('next'), index < pages.length - 1 ? pageAt(index + 1) : null, false);
   const current = pageSlot('current');
@@ -572,6 +636,9 @@ function matchPattern(query) {
 function renderToc() {
   document.getElementById('toc-backdrop').classList.toggle('hidden', !state.tocOpen);
   document.getElementById('toc').classList.toggle('hidden', !state.tocOpen);
+  for (const button of document.querySelectorAll('button[aria-controls="toc"]')) {
+    button.setAttribute('aria-expanded', String(state.tocOpen));
+  }
   for (const row of document.querySelectorAll('.book-row')) {
     const selected = Number(row.dataset.bookId) === state.bookId;
     row.classList.toggle('selected', selected);
@@ -631,11 +698,60 @@ function renderPicker() {
   document.getElementById('picker-close').addEventListener('click', dismissFromUi);
 }
 
+function renderRecentChapters() {
+  const list = document.getElementById('history-list');
+  list.replaceChildren();
+  document.getElementById('history-clear').disabled = !chapterHistory?.length;
+  if (!chapterHistory?.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'No recent chapters.';
+    list.append(empty);
+    return;
+  }
+  const today = new Date();
+  for (const { bookId, chapter, visitedAtMillis } of chapterHistory) {
+    const book = bookById(bookId);
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'visit-row';
+    const age = document.createElement('span');
+    age.className = 'count';
+    age.textContent = visitAgeLabel(visitedAtMillis, today);
+    row.append(`${book.name} ${chapter}`, age);
+    row.addEventListener('click', () => {
+      recentChaptersDialog.close();
+      openChapter(book, chapter, null);
+    });
+    list.append(row);
+  }
+}
+
 function bindChrome() {
   document.getElementById('toc-bottom').addEventListener('click', toggleToc);
   document.getElementById('toc-close').addEventListener('click', dismissFromUi);
   document.getElementById('toc-backdrop').addEventListener('click', dismissFromUi);
   const input = document.getElementById('search-input');
+  document.getElementById('history-button').addEventListener('click', () => {
+    input.blur();
+    state.tocOpen = false;
+    renderToc();
+    renderRecentChapters();
+    recentChaptersDialog.showModal();
+    ensureHistory();
+  });
+  document.getElementById('history-clear').addEventListener('click', () => {
+    saveChapterHistory([]);
+    document.getElementById('history-close').focus();
+  });
+  document.getElementById('history-close').addEventListener('click', dismissFromUi);
+  recentChaptersDialog.addEventListener('click', (event) => {
+    if (event.target === recentChaptersDialog) dismissFromUi();
+  });
+  recentChaptersDialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    dismissFromUi();
+  });
   input.addEventListener('focus', () => {
     state.searchFocused = true;
     state.tocOpen = false;
@@ -719,7 +835,6 @@ function toggleToc() {
   state.tocOpen = !state.tocOpen;
   if (state.tocOpen) ensureHistory();
   renderToc();
-  renderTopBar();
   if (!state.tocOpen && !overlayOpen()) releaseHistory();
 }
 
@@ -739,8 +854,8 @@ function openChapter(book, chapter, verse) {
   state.bookId = book.id;
   state.chapter = clampChapter(book, chapter);
   state.highlightedVerse = verse;
-  state.scrollVerse = verse;
-  state.pendingScrollVerse = verse;
+  state.scrollVerse = verse ?? 1;
+  state.pendingScrollVerse = state.scrollVerse;
   state.pickerBook = null;
   state.tocOpen = false;
   dismissSearch();
@@ -931,7 +1046,7 @@ function onKeyDown(event) {
     return;
   }
   if (event.target.closest('input, textarea')) return;
-    if (state.tocOpen || state.pickerBook || state.fullPage || state.query.trim()) return;
+  if (overlayOpen()) return;
   if (event.key === 'ArrowRight') {
     event.preventDefault();
     stepChapter(1);

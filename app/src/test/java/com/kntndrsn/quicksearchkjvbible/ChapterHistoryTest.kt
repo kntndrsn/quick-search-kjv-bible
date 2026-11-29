@@ -48,4 +48,20 @@ class ChapterHistoryTest {
         assertEquals("1w ago", label(7))
         assertEquals("2w ago", label(14))
     }
+
+    @Test
+    fun olderAgesUseWholeCalendarMonthsThenYears() {
+        val zone = ZoneId.of("America/Chicago")
+        fun label(visitDay: LocalDate, today: LocalDate = LocalDate.of(2026, 3, 9)): String {
+            val instant = visitDay.atTime(23, 59).atZone(zone).toInstant()
+            return visitAgeLabel(instant.toEpochMilli(), today, zone)
+        }
+        assertEquals("3w ago", label(LocalDate.of(2026, 2, 10)))
+        assertEquals("1m ago", label(LocalDate.of(2026, 2, 9)))
+        assertEquals("11m ago", label(LocalDate.of(2025, 3, 10)))
+        assertEquals("1y ago", label(LocalDate.of(2025, 3, 9)))
+        assertEquals("1y ago", label(LocalDate.of(2024, 3, 10)))
+        assertEquals("3y ago", label(LocalDate.of(2023, 3, 9)))
+        assertEquals("4w ago", label(LocalDate.of(2026, 1, 31), today = LocalDate.of(2026, 2, 28)))
+    }
 }

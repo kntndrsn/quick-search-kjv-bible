@@ -1,10 +1,9 @@
-import { applyThemeClass, loadPrefs, mountApp } from './app.js';
+import { mountApp } from './app.js';
 import { assetUrl } from './data.js';
 
 import { setOfflineRegistration } from './offline.js';
 
 const root = document.getElementById('app');
-applyThemeClass(loadPrefs().theme || 'system');
 mountApp(root);
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

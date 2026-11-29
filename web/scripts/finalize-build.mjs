@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), '../dist');
-const files = ['index.html', 'manifest.webmanifest', 'favicon.svg', 'data/manifest.json', 'data/manifest.json.gz'];
+const files = ['index.html', 'manifest.webmanifest', 'manifest-dark.webmanifest', 'favicon.svg', 'data/manifest.json', 'data/manifest.json.gz'];
 for (const name of readdirSync(resolve(dist, 'assets'))) files.push(`assets/${name}`);
 const entries = files.map((path) => {
   const bytes = readFileSync(resolve(dist, path));

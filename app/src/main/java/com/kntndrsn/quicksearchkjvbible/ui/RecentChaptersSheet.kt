@@ -86,9 +86,12 @@ internal fun RecentChaptersSheet(
 internal fun visitAgeLabel(visitedAtMillis: Long, today: LocalDate, zone: ZoneId): String {
     val visitDay = Instant.ofEpochMilli(visitedAtMillis).atZone(zone).toLocalDate()
     val days = ChronoUnit.DAYS.between(visitDay, today)
+    val months = ChronoUnit.MONTHS.between(visitDay, today)
     return when {
         days <= 0 -> "Today"
         days < 7 -> "${days}d ago"
-        else -> "${days / 7}w ago"
+        months < 1 -> "${days / 7}w ago"
+        months < 12 -> "${months}m ago"
+        else -> "${months / 12}y ago"
     }
 }

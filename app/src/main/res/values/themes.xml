@@ -1,12 +1,20 @@
 <resources>
-    <style name="Theme.BibleQuickSearchKJV" parent="android:Theme.Material.Light.NoActionBar">
+    <color name="reader_launch_background">#FAF8F5</color>
+    <bool name="reader_light_system_bars">true</bool>
+    <style name="ReaderPlatformTheme" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.BibleQuickSearchKJV" parent="ReaderPlatformTheme">
+        <item name="android:windowBackground">@color/reader_launch_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/reader_light_system_bars</item>
     </style>
-    <style name="Theme.BibleQuickSearchKJV.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@android:color/white</item>
+    <style name="ReaderSplashTheme" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/reader_launch_background</item>
+        <item name="android:statusBarColor">@color/reader_launch_background</item>
+        <item name="android:windowLightStatusBar">@bool/reader_light_system_bars</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/kjv_icon</item>
         <item name="postSplashScreenTheme">@style/Theme.BibleQuickSearchKJV</item>
     </style>
+    <style name="Theme.BibleQuickSearchKJV.Starting" parent="ReaderSplashTheme" />
 </resources>

@@ -5,7 +5,7 @@ import android.util.Log
 data class ChapterVisit(val bookId: Int, val chapter: Int, val visitedAtMillis: Long)
 
 object ChapterHistory {
-    const val MAX_RECENT_CHAPTERS = 5
+    const val MAX_RECENT_CHAPTERS = 10
 
     fun record(previous: List<ChapterVisit>, visit: ChapterVisit): List<ChapterVisit> =
         (sequenceOf(visit) + previous.asSequence().filterNot {

@@ -9,7 +9,12 @@ An offline King James Version Bible reader for Android phones, foldables, and ta
 - Adjust text size with pinch-to-zoom or shared reader and search controls.
 - Resume reading where you left off, with saved text size and light/dark themes.
 
-History is saved locally. Set `MAX_RECENT_CHAPTERS` in `ChapterHistory.kt` to change how many chapters are kept and shown (default 5). Tap **Clear** in Recent chapters to erase the list without losing your reading position. It stays empty until you open a chapter again.
+Android and the web reader follow the device's light or dark setting by default,
+including at startup. The theme button saves an explicit reader preference without
+changing the device setting. An installed web app's splash is drawn by the browser;
+some browsers keep the system color from installation until they refresh the app.
+
+On Android and the web, tap the history icon next to Search to open **Recent chapters**. It lists the last 10 distinct chapters, newest first, with the time since each visit. Select a chapter to reopen it, or tap **Clear** to erase the list without losing your reading position. It stays empty until you open a chapter again. The limit is set by `MAX_RECENT_CHAPTERS` in Android's `ChapterHistory.kt` and the web reader's `chapter-history.js`.
 
 ## Privacy and backups
 
@@ -41,7 +46,9 @@ python .\tools\import_osis_to_sqlite.py
 The `web/` reader is a static website that can be hosted on GitHub Pages.
 It uses compressed chapter data generated from the same Bible source as Android.
 Reading content loads first; text and heading search load separately when needed.
-No backend is required.
+No backend is required. Recent chapter visits and their timestamps are saved in
+this site's local browser storage, separately from offline downloads. Clearing
+the list does not remove downloaded chapters.
 
 Use Node.js 22+ and Python 3.12+ (standard library only):
 
