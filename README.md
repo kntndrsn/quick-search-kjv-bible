@@ -78,6 +78,12 @@ not hosting requirements.
 The build generates gzip-compressed chapters and search data, with plain JSON
 compatibility for browsers without native gzip decoding. Generated files stay
 out of source control, and hosting requires no custom compression headers.
+Servers must send `.gz` files as-is, without `Content-Encoding: gzip`, because
+the reader verifies their exact bytes. GitHub Pages does this, and the dev and
+preview servers are configured to match.
+
+To test the offline app locally, run `npm.cmd run build` with `WEB_BASE` unset,
+then `npm.cmd run preview` and open http://localhost:4173/.
 
 ### Offline use
 
@@ -87,11 +93,23 @@ uncached chapter fetches it when online. Open the table of contents and select
 progress, cancellation, and retry. Interrupted downloads reuse cached files.
 
 Offline installation requires the production site over HTTPS or localhost.
-After an update, reload and download again to include the new version. Older
+After updating, download again to include the new version. Older
 offline versions are retained, so updates can use additional storage.
 **Verify offline download** checks downloaded files and restores missing ones
 when online. Browser storage can be cleared; clearing this site's data also
 removes saved preferences and downloads.
+
+### Updates
+
+The reader keeps running its installed version until you accept a new one, so
+reloading alone does not update it. It checks for a newly published version
+when opened and when returning to the foreground (at most once a minute). To
+check right away, open the table of contents and select **Check for updates**.
+Once the new version is downloaded and verified, a bar
+above Search offers **Update**, which reloads every open reader tab on the new
+version. Each tab reopens at its own reading position; a newly opened tab starts
+where you last read. **Later** hides the bar until the
+reader is next opened or another version is found.
 
 ### GitHub Pages
 

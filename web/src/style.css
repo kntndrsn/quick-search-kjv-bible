@@ -66,10 +66,46 @@ html, body {
 button, input { font: inherit; color: inherit; }
 
 button {
+  position: relative;
   background: none;
   border: 0;
   padding: 0;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Material 3 state layers in the content color, as on the Android app's Compose buttons:
+   hover 8%, keyboard focus 10%. ripple.js draws the press ripple. */
+button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms linear;
+}
+
+@media (hover: hover) {
+  button:enabled:hover::before { opacity: 0.08; transition-duration: 15ms; }
+}
+
+button:enabled:focus-visible::before { opacity: 0.1; transition-duration: 45ms; }
+
+button > .ripple-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.ripple-host > .ripple {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
 }
 
 #app {
@@ -108,7 +144,7 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 14px;
+  border-radius: 50%;
 }
 
 .book-button {
@@ -132,7 +168,7 @@ button {
 .book-button span { color: var(--on-surface-variant); font-size: 0.8rem; }
 
 .scale-controls { display: flex; align-items: center; }
-.scale-button { color: var(--primary); font-weight: 650; padding: 0 6px; }
+.scale-button { color: var(--primary); font-weight: 650; padding: 0 6px; border-radius: 22px; }
 .scale-value { min-width: 52px; }
 
 .top-title {
@@ -476,7 +512,7 @@ button {
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
 .history-list { overflow: auto; overscroll-behavior: contain; }
-#history-clear { min-height: 44px; padding: 0 8px; color: var(--primary); }
+#history-clear { min-height: 44px; padding: 0 12px; border-radius: 22px; color: var(--primary); }
 #history-clear:disabled { opacity: 0.5; cursor: default; }
 
 .chapter-grid {
@@ -550,6 +586,34 @@ progress {
 }
 
 .offline-control button {
-  padding: 0.5rem;
+  padding: 0.5rem 0.75rem;
   margin-right: 0.5rem;
+  border-radius: 20px;
 }
+
+.update-prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 6px max(12px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+.update-prompt[hidden] { display: none; }
+.update-prompt p { flex: 1; margin: 0; }
+
+.update-prompt button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-weight: 600;
+}
+
+.update-prompt .update-now {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.update-prompt .update-now:disabled { opacity: 0.7; cursor: default; }

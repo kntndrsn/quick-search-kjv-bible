@@ -24,6 +24,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data === 'shell') event.ports[0]?.postMessage(SHELL);
+  // Sent when the reader accepts an update; open pages reload on the controller change.
+  if (event.data === 'skip-waiting') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -37,10 +39,12 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith((async () => {
     const cache = await caches.open(SHELL.cache);
-    const shell = await cache.match(request, { ignoreSearch: true });
+    // Shell files are stored by path. Ignore Vary (e.g. Vary: Origin on crossorigin scripts)
+    // so request headers never cause an offline miss.
+    const shell = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
     if (shell) return shell;
     if (request.mode === 'navigate') {
-      const index = await cache.match(urlFor('index.html'));
+      const index = await cache.match(urlFor('index.html'), { ignoreVary: true });
       if (index) return index;
     }
     try {

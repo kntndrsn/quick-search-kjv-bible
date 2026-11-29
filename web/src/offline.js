@@ -76,7 +76,7 @@ export function mountOfflineControl(parent) {
     <button type="button" class="download">Download entire Bible</button>
     <button type="button" class="cancel" hidden>Cancel</button>
     <progress max="1" value="0" hidden aria-label="Bible download progress"></progress>
-    <p role="status">Visited chapters are cached automatically. Download everything for offline reading and search. Browser storage can be cleared.</p>
+    <p role="status">Visited chapters are cached automatically. Download everything for offline reading and search.</p>
   `;
   parent.append(panel);
   const button = panel.querySelector('.download');
@@ -116,7 +116,7 @@ export function mountOfflineControl(parent) {
         }
       });
       await cache.put(marker, new Response('complete'));
-      status.textContent = 'Entire Bible and search verified for offline use. Browser storage can still be cleared.';
+      status.textContent = 'Entire Bible and search verified for offline use.';
       button.textContent = 'Verify offline download';
     } catch (error) {
       console.error(error);

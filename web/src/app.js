@@ -4,8 +4,8 @@ import { appendHighlighted, appendStyled, headingLabel, plainVerseText } from '.
 import { highlightPatternFor, normalizeVerseQuery } from './normalize.js';
 import { loadChapter, searchNavigation, searchText } from './repository.js';
 import { mountOfflineControl } from './offline.js';
+import { loadPrefs, rememberTabPosition, savePrefs } from './prefs.js';
 
-const PREFS_KEY = 'kjv-web-prefs';
 const CHAPTER_HISTORY_KEY = 'kjv-web-chapter-history';
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 2;
@@ -77,14 +77,6 @@ function saveChapterHistory(visits) {
   if (recentChaptersDialog.open) renderRecentChapters();
 }
 
-function loadPrefs() {
-  try {
-    return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
-
 const darkScheme = '(prefers-color-scheme: dark)';
 
 function applyThemeClass(theme) {
@@ -113,6 +105,9 @@ export function mountApp(mount) {
   state.pendingScrollVerse = state.scrollVerse;
   state.textScale = clampScale(prefs.textScale || 1);
   state.theme = prefs.theme || 'system';
+  // Claim the restored place now, so a reload before this tab saves again does not pick up
+  // another tab's newer shared position.
+  rememberTabPosition(state);
   applyThemeClass(state.theme);
   document.documentElement.style.setProperty('--scale', String(state.textScale));
 
@@ -182,6 +177,8 @@ export function mountApp(mount) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') saveVisibleVerse();
   });
+  // Reloads, including applying an update to every open tab, keep each tab's reading position.
+  window.addEventListener('pagehide', () => saveVisibleVerse());
   systemScheme.addEventListener('change', () => {
     syncLaunchManifest();
     if (state.theme === 'system') {
@@ -1057,15 +1054,14 @@ function onKeyDown(event) {
 }
 
 function persist() {
-  const prefs = {
+  savePrefs({
     bookId: state.bookId,
     chapter: state.chapter,
     scrollVerse: state.scrollVerse,
     highlightedVerse: state.highlightedVerse,
     textScale: state.textScale,
     theme: state.theme
-  };
-  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  });
 }
 
 function escapeHtml(value) {
