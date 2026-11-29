@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Toc
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -115,6 +116,7 @@ fun BibleQuickSearchApp(viewModel: MainViewModel = viewModel()) {
     val repository = viewModel.repository
     val focusManager = LocalFocusManager.current
     var isTableOfContentsVisible by rememberSaveable { mutableStateOf(false) }
+    var isHistoryVisible by rememberSaveable { mutableStateOf(false) }
 
     val systemInDark = isSystemInDarkTheme()
     val isDarkTheme = when (uiState.themePreference) {
@@ -208,6 +210,11 @@ fun BibleQuickSearchApp(viewModel: MainViewModel = viewModel()) {
                     BottomBar(
                         query = uiState.searchQuery,
                         isSearchFocused = uiState.isSearchFocused,
+                        onOpenHistory = {
+                            focusManager.clearFocus()
+                            isTableOfContentsVisible = false
+                            isHistoryVisible = true
+                        },
                         onOpenTableOfContents = {
                             focusManager.clearFocus()
                             isTableOfContentsVisible = !isTableOfContentsVisible
@@ -306,6 +313,18 @@ fun BibleQuickSearchApp(viewModel: MainViewModel = viewModel()) {
                     book = book,
                     onDismiss = viewModel::dismissChapterPicker,
                     onChapterSelected = { chapter -> viewModel.openChapter(book, chapter) }
+                )
+            }
+            if (isHistoryVisible) {
+                val visits by viewModel.chapterHistory.collectAsStateWithLifecycle()
+                RecentChaptersSheet(
+                    visits = visits,
+                    onClear = viewModel::clearChapterHistory,
+                    onDismiss = { isHistoryVisible = false },
+                    onSelect = { visit ->
+                        isHistoryVisible = false
+                        viewModel.openChapter(repository.bookById(visit.bookId), visit.chapter)
+                    }
                 )
             }
         }
@@ -513,6 +532,7 @@ private fun TableOfContentsPanel(
 private fun BottomBar(
     query: String,
     isSearchFocused: Boolean,
+    onOpenHistory: () -> Unit,
     onOpenTableOfContents: () -> Unit,
     onQueryChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit,
@@ -554,6 +574,9 @@ private fun BottomBar(
                 onSearchSubmit = onSearchSubmit,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = onOpenHistory) {
+                Icon(Icons.Default.History, contentDescription = "Recent chapters")
+            }
         }
     }
 }

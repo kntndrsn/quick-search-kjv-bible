@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kntndrsn.quicksearchkjvbible.model.BibleLocation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "reader_preferences")
@@ -25,6 +27,7 @@ class UserPreferencesRepository(private val context: Context) {
             runCatching { ThemePreference.valueOf(it) }.getOrNull()
         } ?: ThemePreference.SYSTEM
         val highlightedVerse = prefs[Keys.verse]
+        val storedHistory = prefs[Keys.chapterHistory]
 
         ReaderPreferences(
             location = BibleLocation(
@@ -34,22 +37,24 @@ class UserPreferencesRepository(private val context: Context) {
                 scrollVerse = prefs[Keys.scrollVerse] ?: highlightedVerse ?: 1
             ),
             textScale = prefs[Keys.textScale] ?: 1.0f,
-            themePreference = themePref
+            themePreference = themePref,
+            chapterHistory = storedHistory?.let(ChapterHistory::decode).orEmpty(),
+            historyWasCleared = storedHistory == ""
         )
-    }
+    }.flowOn(Dispatchers.IO)
 
-    suspend fun saveLocation(location: BibleLocation) {
+    suspend fun saveReaderState(
+        location: BibleLocation,
+        textScale: Float,
+        changedHistory: List<ChapterVisit>?
+    ) {
         context.dataStore.edit { prefs ->
             prefs[Keys.bookId] = location.bookId
             prefs[Keys.chapter] = location.chapter
             location.highlightedVerse?.let { prefs[Keys.verse] = it } ?: prefs.remove(Keys.verse)
             location.scrollVerse?.let { prefs[Keys.scrollVerse] = it } ?: prefs.remove(Keys.scrollVerse)
-        }
-    }
-
-    suspend fun saveTextScale(textScale: Float) {
-        context.dataStore.edit { prefs ->
             prefs[Keys.textScale] = textScale
+            if (changedHistory != null) prefs[Keys.chapterHistory] = ChapterHistory.encode(changedHistory)
         }
     }
 
@@ -62,7 +67,9 @@ class UserPreferencesRepository(private val context: Context) {
     data class ReaderPreferences(
         val location: BibleLocation,
         val textScale: Float,
-        val themePreference: ThemePreference = ThemePreference.SYSTEM
+        val themePreference: ThemePreference = ThemePreference.SYSTEM,
+        val chapterHistory: List<ChapterVisit> = emptyList(),
+        val historyWasCleared: Boolean = false
     )
 
     private object Keys {
@@ -72,5 +79,6 @@ class UserPreferencesRepository(private val context: Context) {
         val scrollVerse = intPreferencesKey("scroll_verse")
         val textScale = floatPreferencesKey("text_scale")
         val themePreference = stringPreferencesKey("theme_preference")
+        val chapterHistory = stringPreferencesKey("chapter_history")
     }
 }

@@ -5,6 +5,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kntndrsn.quicksearchkjvbible.data.BibleRepository
+import com.kntndrsn.quicksearchkjvbible.data.ChapterHistory
+import com.kntndrsn.quicksearchkjvbible.data.ChapterVisit
 import com.kntndrsn.quicksearchkjvbible.data.ThemePreference
 import com.kntndrsn.quicksearchkjvbible.data.UserPreferencesRepository
 import com.kntndrsn.quicksearchkjvbible.model.BibleBook
@@ -46,6 +48,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(MainUiState(books = repository.books()))
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+    private val _chapterHistory = MutableStateFlow<List<ChapterVisit>>(emptyList())
+    val chapterHistory = _chapterHistory.asStateFlow()
     private val _textScale = MutableStateFlow(DEFAULT_TEXT_SCALE)
     val textScale: StateFlow<Float> = _textScale.asStateFlow()
     private val _isReady = MutableStateFlow(false)
@@ -53,16 +57,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         persistenceScope.launch {
-            for ((location, textScale) in pendingPreferences) {
-                preferencesRepository.saveLocation(location)
-                preferencesRepository.saveTextScale(textScale)
+            var savedHistory: List<ChapterVisit>? = null
+            for ((location, textScale, history) in pendingPreferences) {
+                // Scroll and zoom snapshots share the unchanged history list.
+                preferencesRepository.saveReaderState(location, textScale, history.takeUnless { it === savedHistory })
+                savedHistory = history
             }
         }
         viewModelScope.launch {
             val initialChapterLoad = async(Dispatchers.IO) { repository.warmUp() }
             val preferences = preferencesRepository.preferences.first()
             val location = clampLocation(preferences.location)
-            latestLocation = location
+            _chapterHistory.value = preferences.chapterHistory
             _textScale.value = preferences.textScale.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
             _uiState.update {
                 it.copy(
@@ -76,6 +82,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 repository.warmUp(location.bookId, location.chapter)
             }
             preferencesLoaded = true
+            if (preferences.historyWasCleared) {
+                // Resume reading without putting a cleared chapter back into history.
+                latestLocation = location
+            } else {
+                visitChapter(location)
+            }
             _isReady.value = true
         }
         viewModelScope.launch {
@@ -95,6 +107,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    fun clearChapterHistory() {
+        _chapterHistory.value = emptyList()
+        enqueuePreferences()
     }
 
     fun updateSearchQuery(query: String) {
@@ -131,13 +148,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         chapter: Int,
         highlightedVerse: Int? = null,
         clearSearch: Boolean = true,
-        recordHistory: Boolean = true
+        addToBackStack: Boolean = true
     ) {
         val previous = latestLocation
         val location = clampLocation(
             BibleLocation(book.id, chapter, highlightedVerse, highlightedVerse ?: 1)
         )
-        if (recordHistory && !isSamePlace(previous, location) &&
+        if (addToBackStack && !isSamePlace(previous, location) &&
             navigationBackStack.lastOrNull()?.let { isSamePlace(it, previous) } != true
         ) {
             if (navigationBackStack.size >= MAX_BACK_STACK_SIZE) navigationBackStack.removeFirst()
@@ -155,8 +172,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         if (clearSearch) searchQuery.value = ""
-        latestLocation = location
-        persistLocation()
+        visitChapter(location)
     }
 
     fun navigateBack(): Boolean {
@@ -170,8 +186,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isSearchFocused = false
             )
         }
-        latestLocation = location
-        persistLocation()
+        visitChapter(location)
         return true
     }
 
@@ -234,14 +249,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _uiState.value.currentLocation
         if (bookId == current.bookId && chapter == current.chapter) return
         val location = clampLocation(BibleLocation(bookId, chapter))
-        latestLocation = location
         _uiState.update {
             it.copy(
                 currentLocation = location,
                 targetVerse = VerseTarget(location.scrollVerse, it.targetVerse.request + 1)
             )
         }
-        persistLocation()
+        visitChapter(location)
     }
 
     fun flushPreferences() {
@@ -262,6 +276,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun isSamePlace(a: BibleLocation, b: BibleLocation): Boolean =
         a.bookId == b.bookId && a.chapter == b.chapter && a.targetVerse == b.targetVerse
 
+    private fun visitChapter(location: BibleLocation) {
+        latestLocation = location
+        _chapterHistory.value = ChapterHistory.record(
+            _chapterHistory.value, ChapterVisit(location.bookId, location.chapter, System.currentTimeMillis())
+        )
+        persistLocation()
+    }
+
     private fun persistLocation(debounce: Boolean = false) {
         if (!preferencesLoaded) return
         saveLocationJob?.cancel()
@@ -272,7 +294,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun enqueuePreferences() {
-        pendingPreferences.trySend(PendingPreferences(latestLocation, _textScale.value))
+        pendingPreferences.trySend(PendingPreferences(latestLocation, _textScale.value, _chapterHistory.value))
     }
 
     private fun clampLocation(location: BibleLocation): BibleLocation {
@@ -287,7 +309,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         const val DEFAULT_TEXT_SCALE = 1.0f
     }
 
-    private data class PendingPreferences(val location: BibleLocation, val textScale: Float)
+    private data class PendingPreferences(
+        val location: BibleLocation,
+        val textScale: Float,
+        val history: List<ChapterVisit>
+    )
 }
 
 @Immutable
